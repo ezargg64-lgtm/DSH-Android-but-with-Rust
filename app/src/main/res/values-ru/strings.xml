@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Русская локализация DSH. Перевод с китайского оригинала (values/). Стиль: «ты». -->
 <resources>
-    <string name="app_name">DSH</string>
+    <string name="app_name">DSH Android but with Rust</string>
     <string name="tile_label">Спросить DSH</string>
     <string name="a11y_description">Разреши DSH читать содержимое экрана, когда ты запускаешь задачу, и нажимать, вводить текст и свайпать за тебя. Данные отправляются только твоей настроенной модели в рамках запущенной тобой задачи и никуда не собираются и не передаются.</string>
     <string name="engine_running">Движок агента работает</string>

@@ -1,3 +1,15 @@
+> **Fork: DSH Android but with Rust** — fork of
+> [jackwener/DSH-Android](https://github.com/jackwener/DSH-Android)
+> (Apache-2.0), maintained by
+> [ezargg64-lgtm](https://github.com/ezargg64-lgtm). The app is renamed to
+> "DSH Android but with Rust"; the applicationId/package is unchanged.
+> This fork progressively moves pure hot paths to Rust for speed and
+> memory: see [`rust/dsh-core`](rust/dsh-core) (screen diff, limit
+> notices, outward-action matching, ported from `ScreenModel.kt` with
+> matching unit tests) and [`docs/rust.md`](docs/rust.md) for the plan
+> and JNI wiring steps. All upstream features and permissions are kept;
+> credit for the original app goes to jackwener and contributors.
+
 <div align="center">
 
 <img src="docs/screenshots/hero.webp" width="100%" alt="DSH-Android：让 DSH 替你用手机">

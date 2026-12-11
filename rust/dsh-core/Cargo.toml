@@ -1,0 +1,18 @@
+[package]
+name = "dsh-core"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Rust port of the pure hot paths in ScreenModel.kt (screen diff, limit notices, outward actions)"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
