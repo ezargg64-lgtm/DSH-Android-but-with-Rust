@@ -101,6 +101,21 @@ if (providers.gradleProperty("dsh.fetchShizuku").orElse("true").get().toBoolean(
     tasks.named("preBuild") { dependsOn(fetchShizuku) }
 }
 
+// Rust core (libdshcore.so): opt-in with -Pdsh.buildRust=true so builds without
+// cargo/NDK still work (RustCore falls back to the Kotlin implementation).
+// ANDROID_NDK_HOME (or NDK) must point at the NDK r29 root.
+val buildRustCore = tasks.register<Exec>("buildRustCore") {
+    val script = rootProject.file("rust/build-android.sh")
+    val jniOut = providers.gradleProperty("dsh.nativeOut").orElse("../toolchains/out/jniLibs").get()
+    inputs.file(script)
+    inputs.dir(rootProject.file("rust/dsh-core/src"))
+    outputs.file(rootProject.file("$jniOut/arm64-v8a/libdshcore.so"))
+    commandLine(script.absolutePath, rootProject.file("$jniOut/arm64-v8a").absolutePath)
+}
+if (providers.gradleProperty("dsh.buildRust").orElse("false").get().toBoolean()) {
+    tasks.named("preBuild") { dependsOn(buildRustCore) }
+}
+
 kotlin { jvmToolchain(21) }
 
 room { schemaDirectory("$projectDir/schemas") }

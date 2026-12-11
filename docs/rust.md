@@ -49,3 +49,20 @@ phase 1 changes no runtime behavior.
 - `StableIds.assign`/`resolve` (matching loop over every element).
 - Frame fingerprinting and rendering.
 - Anything else that is pure and runs on every screen read.
+
+## Building the APK with the Rust core
+
+`app/build.gradle.kts` registers a `buildRustCore` task (runs
+`rust/build-android.sh` into the jniLibs output dir). It is opt-in so
+builds without cargo/NDK still work with the Kotlin fallback:
+
+```bash
+native/prebuilt.sh fetch          # libnode etc. (deletes *.so in jniLibs!)
+OUT_DIR=<engineOut> js/build-engine.sh
+ANDROID_NDK_HOME=<ndk-r29> ./gradlew :app:assembleRelease \
+  -Pdsh.buildRust=true -Pdsh.engineOut=<engineOut>
+```
+
+Run the Gradle build after `prebuilt.sh fetch`, because fetch clears
+the jniLibs directory (including a previously built `libdshcore.so`);
+`buildRustCore` rebuilds it as part of `preBuild`.
