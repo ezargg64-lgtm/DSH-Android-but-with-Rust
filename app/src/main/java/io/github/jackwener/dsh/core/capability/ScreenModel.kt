@@ -149,7 +149,10 @@ class ScreenDiff(val added: List<Int>, val removed: List<Int>, val changed: List
         /** More than this share of the elements came or went: a new page, sent in full. */
         const val PAGE_SHARE = 0.5
 
-        fun of(old: Frame, new: Frame): ScreenDiff {
+        fun of(old: Frame, new: Frame): ScreenDiff =
+            RustCore.screenDiff(old, new) ?: ofKotlin(old, new)
+
+        internal fun ofKotlin(old: Frame, new: Frame): ScreenDiff {
             val oldApp = old.elements.indices.filterNot { old.elements[it].system }
             val newApp = new.elements.indices.filterNot { new.elements[it].system }
             val oldIds = oldApp.associateBy { old.ids[it] }
@@ -183,7 +186,10 @@ object LimitNotice {
     private val REACHED = Regex("(已达|达到|超过|超出)[^，,。.!！?？]{0,6}上限")
     private const val MAX_CHARS = 120
 
-    fun find(before: Frame?, after: Frame): String? {
+    fun find(before: Frame?, after: Frame): String? =
+        RustCore.limitNotice(before, after) ?: findKotlin(before, after)
+
+    internal fun findKotlin(before: Frame?, after: Frame): String? {
         val earlier = before?.elements.orEmpty().mapNotNull { it.label }.map(::compact).toSet()
         return after.elements.filter { !it.editable && !it.system }.mapNotNull { it.label }.firstOrNull { t ->
             val c = compact(t)
@@ -203,7 +209,10 @@ object OutwardAction {
     private val NOT = Regex("^(已|取消|查看)|验证码")
     private const val MAX_CHARS = 10
 
-    fun matches(label: String?): Boolean {
+    fun matches(label: String?): Boolean =
+        RustCore.outwardMatches(label) ?: matchesKotlin(label)
+
+    internal fun matchesKotlin(label: String?): Boolean {
         val l = label?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it.length <= MAX_CHARS } ?: return false
         if (NOT.containsMatchIn(l)) return false
         return WORDS.any { w -> if (w[0].code < 0x80) l == w || l.startsWith("$w ") || l.endsWith(" $w") else w in l }

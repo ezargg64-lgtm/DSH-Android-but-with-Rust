@@ -9,6 +9,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+#[cfg(feature = "jni")]
+mod jni_bridge;
+
 /// One element of a screen read. Mirrors the Kotlin `UiElement` fields the
 /// ported functions need.
 #[derive(Debug, Clone, PartialEq)]
@@ -104,39 +107,63 @@ impl ScreenDiff {
     }
 
     pub fn of(old: &Frame, new: &Frame) -> ScreenDiff {
-        let old_app: Vec<usize> = (0..old.elements.len())
-            .filter(|&i| !old.elements[i].system)
-            .collect();
-        let new_app: Vec<usize> = (0..new.elements.len())
-            .filter(|&i| !new.elements[i].system)
-            .collect();
+        let old_contents: Vec<String> = old.elements.iter().map(|e| e.content()).collect();
+        let new_contents: Vec<String> = new.elements.iter().map(|e| e.content()).collect();
+        Self::of_parts(
+            old.package_name.as_deref(),
+            &old.ids,
+            &old_contents,
+            &old.elements.iter().map(|e| e.system).collect::<Vec<_>>(),
+            new.package_name.as_deref(),
+            &new.ids,
+            &new_contents,
+            &new.elements.iter().map(|e| e.system).collect::<Vec<_>>(),
+        )
+    }
+
+    /// Batch-array form used by the JNI bridge: parallel ids, element
+    /// contents (see [`UiElement::content`]) and system flags per frame,
+    /// so one JNI crossing carries the whole diff.
+    #[allow(clippy::too_many_arguments)]
+    pub fn of_parts(
+        old_package: Option<&str>,
+        old_ids: &[String],
+        old_contents: &[String],
+        old_system: &[bool],
+        new_package: Option<&str>,
+        new_ids: &[String],
+        new_contents: &[String],
+        new_system: &[bool],
+    ) -> ScreenDiff {
+        let old_app: Vec<usize> = (0..old_ids.len()).filter(|&i| !old_system[i]).collect();
+        let new_app: Vec<usize> = (0..new_ids.len()).filter(|&i| !new_system[i]).collect();
         // Kotlin associateBy keeps the last index for a duplicate id.
-        let mut old_ids: HashMap<&str, usize> = HashMap::new();
+        let mut old_by_id: HashMap<&str, usize> = HashMap::new();
         for &i in &old_app {
-            old_ids.insert(old.ids[i].as_str(), i);
+            old_by_id.insert(old_ids[i].as_str(), i);
         }
-        let new_ids: HashSet<&str> = new_app.iter().map(|&i| new.ids[i].as_str()).collect();
+        let new_id_set: HashSet<&str> = new_app.iter().map(|&i| new_ids[i].as_str()).collect();
         let added: Vec<usize> = new_app
             .iter()
             .copied()
-            .filter(|&i| !old_ids.contains_key(new.ids[i].as_str()))
+            .filter(|&i| !old_by_id.contains_key(new_ids[i].as_str()))
             .collect();
         let removed: Vec<usize> = old_app
             .iter()
             .copied()
-            .filter(|&i| !new_ids.contains(old.ids[i].as_str()))
+            .filter(|&i| !new_id_set.contains(old_ids[i].as_str()))
             .collect();
         let changed: Vec<usize> = new_app
             .iter()
             .copied()
             .filter(|&i| {
-                old_ids
-                    .get(new.ids[i].as_str())
-                    .is_some_and(|&j| old.elements[j].content() != new.elements[i].content())
+                old_by_id
+                    .get(new_ids[i].as_str())
+                    .is_some_and(|&j| old_contents[j] != new_contents[i])
             })
             .collect();
         let total = old_app.len().max(new_app.len()).max(1) as f64;
-        let page = old.package_name != new.package_name
+        let page = old_package != new_package
             || (added.len() + removed.len()) as f64 / (2.0 * total) > Self::PAGE_SHARE
             || (!old_app.is_empty()
                 && removed.len() as f64 / old_app.len() as f64 > Self::PAGE_SHARE);
@@ -201,20 +228,47 @@ impl LimitNotice {
     const MAX_CHARS: usize = 120;
 
     pub fn find(before: Option<&Frame>, after: &Frame) -> Option<String> {
-        let earlier: HashSet<String> = before
+        let before_labels: Vec<Option<String>> = before
             .map(|f| {
                 f.elements
                     .iter()
-                    .filter_map(|e| e.label())
-                    .map(Self::compact)
+                    .map(|e| e.label().map(str::to_string))
                     .collect()
             })
             .unwrap_or_default();
-        after
+        let after_labels: Vec<Option<String>> = after
             .elements
             .iter()
-            .filter(|e| !e.editable && !e.system)
-            .filter_map(|e| e.label())
+            .map(|e| e.label().map(str::to_string))
+            .collect();
+        let after_editable: Vec<bool> = after.elements.iter().map(|e| e.editable).collect();
+        let after_system: Vec<bool> = after.elements.iter().map(|e| e.system).collect();
+        Self::find_labels(
+            &before_labels,
+            &after_labels,
+            &after_editable,
+            &after_system,
+        )
+    }
+
+    /// Batch-array form used by the JNI bridge. Labels are the Kotlin
+    /// `UiElement.label` values (already text-or-desc resolved).
+    pub fn find_labels(
+        before_labels: &[Option<String>],
+        after_labels: &[Option<String>],
+        after_editable: &[bool],
+        after_system: &[bool],
+    ) -> Option<String> {
+        let earlier: HashSet<String> = before_labels
+            .iter()
+            .filter_map(|l| l.as_deref())
+            .map(Self::compact)
+            .collect();
+        after_labels
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !after_editable[*i] && !after_system[*i])
+            .filter_map(|(_, l)| l.as_deref())
             .find(|t| {
                 let c = Self::compact(t);
                 utf16_len(&c) <= Self::MAX_CHARS
@@ -486,6 +540,50 @@ mod tests {
         assert_eq!(
             e.content(),
             "[] Button \"OK\" desc=\"confirm\" #btn_ok {clickable}"
+        );
+    }
+
+    #[test]
+    fn batch_parts_match_frame_forms() {
+        let old = frame(
+            "app",
+            vec![el("Send", 100), el("OK", 200)],
+            vec!["e1", "e2"],
+        );
+        let new = frame(
+            "app",
+            vec![el("Send", 100), el("操作过于频繁", 200), el("Saved", 300)],
+            vec!["e1", "e2", "e3"],
+        );
+        let contents = |f: &Frame| f.elements.iter().map(|e| e.content()).collect::<Vec<_>>();
+        let systems = |f: &Frame| f.elements.iter().map(|e| e.system).collect::<Vec<_>>();
+        assert_eq!(
+            ScreenDiff::of(&old, &new),
+            ScreenDiff::of_parts(
+                Some("app"),
+                &old.ids,
+                &contents(&old),
+                &systems(&old),
+                Some("app"),
+                &new.ids,
+                &contents(&new),
+                &systems(&new),
+            )
+        );
+        let labels = |f: &Frame| {
+            f.elements
+                .iter()
+                .map(|e| e.label().map(str::to_string))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            LimitNotice::find(Some(&old), &new),
+            LimitNotice::find_labels(
+                &labels(&old),
+                &labels(&new),
+                &new.elements.iter().map(|e| e.editable).collect::<Vec<_>>(),
+                &systems(&new),
+            )
         );
     }
 }

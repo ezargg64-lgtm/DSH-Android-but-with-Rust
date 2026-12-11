@@ -1,14 +1,22 @@
 [package]
 name = "dsh-core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
 description = "Rust port of the pure hot paths in ScreenModel.kt (screen diff, limit notices, outward actions)"
 
 [lib]
+name = "dshcore"
 crate-type = ["rlib", "cdylib"]
 
+[features]
+default = []
+# JNI exports for the Android app (libdshcore.so). Off by default so the
+# pure crate and its tests need no JDK/NDK.
+jni = ["dep:jni"]
+
 [dependencies]
+jni = { version = "0.21", optional = true, default-features = false }
 
 [profile.release]
 opt-level = 3

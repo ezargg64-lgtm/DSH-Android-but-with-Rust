@@ -21,30 +21,28 @@ a Rust path is verified on a real device.
 Not yet wired into the APK: the crate is not called from Kotlin yet, so
 phase 1 changes no runtime behavior.
 
-## Phase 2: JNI wiring
+## Phase 2: JNI wiring (done, device verification pending)
 
-The app already loads native libraries (`NodeRuntime.kt` loads
-`c++_shared`, `node`, `dshengine`), and `native/build.sh` builds the
-engine with a downloaded toolchain. Wiring `dsh-core` in safely:
-
-1. Add the `jni` crate (or hand-written `extern "C"` JNI signatures to
-   keep dependencies at zero) behind a `jni` cargo feature, exporting
-   e.g. `Java_io_github_jackwener_dsh_core_capability_RustCore_nativeOutwardMatches`
-   and a batch diff entry point that takes parallel arrays
-   (ids, contents, system flags, package names) to avoid per-element
-   JNI crossings.
-2. Cross-compile for `aarch64-linux-android` with the same NDK the
-   engine build uses (`native/build.sh`, `toolchains/out`), producing
-   `libdshcore.so` into `app/src/main/jniLibs/arm64-v8a/`.
-3. Kotlin side: a `RustCore` object that tries
-   `System.loadLibrary("dshcore")` once, exposes `available: Boolean`,
-   and `ScreenModel` calls it only when available, falling back to the
-   existing Kotlin code otherwise. Keep both implementations until the
-   Rust path is device-verified.
-4. Add a Gradle task (or extend `native/build.sh`) so release builds
-   rebuild the `.so` from source instead of committing a binary.
-5. Verify on device: same `ScreenModelTest` cases through the JNI path,
-   plus a before/after timing on a large screen read.
+- `jni` cargo feature (`jni` crate) exporting batch-array entry points
+  for `RustCore.kt`: `nativeOutwardMatches`, `nativeLimitNotice`,
+  `nativeScreenDiff` (parallel ids/contents/system-flag arrays, one JNI
+  crossing per screen read). Every export is total: conversion failure
+  returns a sentinel and Kotlin falls back.
+- Kotlin `RustCore` object loads `libdshcore.so` once, exposes
+  `available`, and `ScreenDiff.of` / `LimitNotice.find` /
+  `OutwardAction.matches` delegate to it, falling back to the original
+  Kotlin implementations (`ofKotlin` / `findKotlin` / `matchesKotlin`)
+  whenever the library is missing or a call fails. Behavior is
+  identical without the `.so`.
+- `rust/build-android.sh` cross-compiles `libdshcore.so` for
+  `aarch64-linux-android` (API 29) with NDK r29, the same NDK as
+  `native/build.sh`, into `toolchains/out/jniLibs/arm64-v8a/` next to
+  the engine libraries. The binary is built from source, never
+  committed. CI (`.github/workflows/rust.yml`) also cross-compiles it
+  and uploads it as an artifact.
+- Still pending: on-device verification (same `ScreenModelTest` cases
+  through the JNI path) and a before/after timing on a large screen
+  read. Until then both implementations stay.
 
 ## Later candidates
 
