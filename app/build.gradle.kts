@@ -50,9 +50,11 @@ android {
     }
     buildTypes {
         release {
-            // R8 stays off until a minified build has been verified on a device.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // R8 stays off by default until a minified build has been verified on a device.
+            // Opt in with -Pdsh.minify=true (also enables resource shrinking).
+            val minify = providers.gradleProperty("dsh.minify").orElse("false").get().toBoolean()
+            isMinifyEnabled = minify
+            isShrinkResources = minify
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
@@ -77,6 +79,10 @@ android {
             // require-builtin is replaced by --expose-internals (js/patches/02); never ship the old addon.
             excludes += "**/libdsh_require_builtin.so"
         }
+        // Compress dex in the APK instead of storing it uncompressed
+        // for mmap: ~26 MB smaller download/install at the cost of dex extraction on
+        // install/first run. No code or behavior change.
+        dex { useLegacyPackaging = true }
         // Apache MINA SSHD (#51): both jars ship the same Maven dependency listing.
         resources { excludes += "META-INF/DEPENDENCIES" }
     }

@@ -101,7 +101,7 @@ flowchart LR
 
 ## Kebutuhan sistem
 
-Android 10 ke atas, arm64-v8a. APK sekitar 105 MB; siapkan ruang kosong ±500 MB. Perlu akses ke DeepSeek API (atau penyedia model lain yang dikonfigurasi).
+Android 10 ke atas, arm64-v8a. APK sekitar 84 MB (72 MB dengan R8 opt-in `-Pdsh.minify=true`, belum terverifikasi di device); siapkan ruang kosong ±500 MB. Perlu akses ke DeepSeek API (atau penyedia model lain yang dikonfigurasi).
 
 ## Keamanan & izin
 
@@ -118,7 +118,7 @@ Per commit `8011794`:
 
 - ✅ `cargo test` (termasuk feature `jni`): **7 passed, 0 failed**; `cargo clippy -D warnings` bersih; `cargo fmt --check` OK. CI [Rust core](../../actions/workflows/rust.yml) hijau, termasuk job cross-compile Android.
 - ✅ Unit test Kotlin: `ScreenModelTest` **16 passed**, `RustCoreTest` **3 passed**, 0 failures.
-- ✅ `:app:assembleRelease` **BUILD SUCCESSFUL**. APK ±105 MB, label "DSH Android but with Rust", berisi `libdshcore.so` (arm64), libnode, engine bundle, dan Shizuku; signature terverifikasi.
+- ✅ `:app:assembleRelease` **BUILD SUCCESSFUL**. APK ±84 MB setelah kompresi dex (sebelumnya ±105 MB; varian R8 opt-in ±72 MB, belum terverifikasi di device), label "DSH Android but with Rust", berisi `libdshcore.so` (arm64), libnode, engine bundle, dan Shizuku; signature terverifikasi.
 - ⚠️ APK build lokal ditandatangani **debug key** dan `applicationId`-nya sama dengan upstream. Di HP yang sudah terpasang DSH-Android resmi, install akan **konflik signature** — uninstall versi lama dulu (data aplikasi ikut terhapus) atau pakai HP bersih.
 - ❌ **Belum dites di perangkat asli**: install, izin accessibility, jalur JNI di HP, dan timing sebelum/sesudah belum terverifikasi. Sampai itu terbukti, implementasi Kotlin tetap dipertahankan sebagai fallback.
 
